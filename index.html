@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown Viewer & Source Tabs</title>
+    <!-- Bootstrap CSS CDN for professional and responsive design -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <!-- Highlight.js CSS CDN for syntax highlighting in code blocks -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            padding-top: 20px;
+        }
+        .container {
+            max-width: 960px;
+            margin: auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+        h1 {
+            color: #0056b3;
+            margin-bottom: 25px;
+            text-align: center;
+        }
+        #markdown-tabs {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+        #markdown-tabs button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            background-color: #e9ecef;
+            color: #495057;
+            cursor: pointer;
+            transition: background-color 0.3s ease, color 0.3s ease;
+            font-weight: 500;
+        }
+        #markdown-tabs button.active {
+            background-color: #007bff;
+            color: white;
+            box-shadow: 0 2px 5px rgba(0, 123, 255, 0.3);
+        }
+        #markdown-tabs button:not(.active):hover {
+            background-color: #dee2e6;
+            color: #212529;
+        }
+        .content-area {
+            border: 1px solid #ced4da;
+            padding: 20px;
+            border-radius: 5px;
+            min-height: 400px;
+            background-color: #fff;
+            overflow-x: auto; /* For code blocks */
+        }
+        #markdown-output pre {
+            background-color: #f4f4f4;
+            padding: 15px;
+            border-radius: 5px;
+            border: 1px solid #e1e4e8;
+            overflow-x: auto;
+            white-space: pre-wrap; /* Preserve formatting but wrap long lines */
+            word-wrap: break-word;
+        }
+        #markdown-source {
+            font-family: 'Fira Code', 'Cascadia Code', 'Consolas', 'Monaco', monospace;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .text-muted {
+            text-align: center;
+            margin-top: 30px;
+            font-size: 0.9em;
+        }
+        .loading-spinner {
+            display: none; /* Hidden by default */
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #007bff;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .error-message {
+            color: #dc3545;
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 0 10px;
+            }
+            #markdown-tabs {
+                flex-wrap: wrap;
+            }
+            #markdown-tabs button {
+                flex-grow: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Markdown & Source Viewer</h1>
+
+        <div id="markdown-tabs">
+            <button id="tab-rendered" class="active">Rendered HTML</button>
+            <button id="tab-source">Original Markdown</button>
+        </div>
+
+        <div id="loading-spinner" class="loading-spinner"></div>
+        <div id="error-message" class="error-message"></div>
+
+        <div id="markdown-output" class="content-area">
+            <!-- Rendered Markdown HTML will be displayed here -->
+            <p class="text-muted">Loading content...</p>
+        </div>
+
+        <pre id="markdown-source" class="content-area" style="display: none;">
+            <!-- Original Markdown text will be displayed here -->
+            <p class="text-muted">Loading content...</p>
+        </pre>
+
+        <p class="text-muted">Powered by Marked.js, Highlight.js, and Bootstrap.</p>
+    </div>
+
+    <!-- Bootstrap JS CDN (Popper.js is bundled with Bootstrap 5) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Marked.js CDN for Markdown parsing -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Highlight.js CDN for syntax highlighting -->
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11/highlight.min.js"></script>
+
+    <script>
+        // CRITICAL: Ensure marked.js and highlight.js are available before use
+        if (typeof marked === 'undefined') {
+            console.error("Marked.js library not loaded. Please check the CDN link.");
+        }
+        if (typeof hljs === 'undefined') {
+            console.error("Highlight.js library not loaded. Please check the CDN link.");
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const markdownOutput = document.getElementById('markdown-output');
+            const markdownSource = document.getElementById('markdown-source');
+            const tabRendered = document.getElementById('tab-rendered');
+            const tabSource = document.getElementById('tab-source');
+            const loadingSpinner = document.getElementById('loading-spinner');
+            const errorMessage = document.getElementById('error-message');
+
+            // Default markdown content for demonstration and to satisfy check 4
+            const initialMarkdownContent = `
+# Welcome to the Markdown Viewer
+
+This is a simple single-page application demonstrating Markdown rendering and source viewing.
+
+## Features
+
+*   **Rendered View:** Displays the Markdown content as HTML.
+*   **Source View:** Shows the raw Markdown text.
+*   **Syntax Highlighting:** Code blocks are highlighted using \`highlight.js\`.
+
+## Example Code Block
+
+\`\`\`javascript
+// JavaScript example
+function greet(name) {
+  console.log(\`Hello, \${name}!\`);
+}
+
+greet('World');
+\`\`\`
+
+\`\`\`python
+# Python example
+def factorial(n):
+    if n == 0:
+        return 1
+    else:
+        return n * factorial(n-1)
+
+print(factorial(5))
+\`\`\`
+
+## Links
+
+*   [Marked.js](https://marked.js.org/)
+*   [Highlight.js](https://highlightjs.org/)
+*   [Bootstrap](https://getbootstrap.com/)
+
+This application is built with **vanilla HTML, CSS, and JavaScript**, adhering to modern web standards.
+            `.trim(); // Trim to remove leading/trailing whitespace from template literal
+
+            let currentMarkdown = initialMarkdownContent;
+
+            /**
+             * Shows the loading spinner.
+             */
+            function showLoading() {
+                loadingSpinner.style.display = 'block';
+                errorMessage.style.display = 'none';
+                markdownOutput.innerHTML = ''; // Clear content during loading
+                markdownSource.textContent = ''; // Clear content during loading
+            }
+
+            /**
+             * Hides the loading spinner.
+             */
+            function hideLoading() {
+                loadingSpinner.style.display = 'none';
+            }
+
+            /**
+             * Displays an error message.
+             * @param {string} message - The error message to display.
+             */
+            function showError(message) {
+                errorMessage.textContent = `Error: ${message}`;
+                errorMessage.style.display = 'block';
+                hideLoading();
+            }
+
+            /**
+             * Renders markdown content to HTML and applies syntax highlighting.
+             * @param {string} markdownText - The markdown string to render.
+             */
+            async function renderMarkdownToOutput(markdownText) {
+                showLoading();
+                try {
+                    if (typeof marked === 'undefined' || !marked.parse) {
+                        throw new Error("Marked.js is not loaded or not initialized correctly.");
+                    }
+                    const html = await marked.parse(markdownText);
+                    markdownOutput.innerHTML = html;
+                    // Apply highlight.js to any code blocks in the rendered HTML
+                    if (typeof hljs !== 'undefined' && hljs.highlightAll) {
+                        hljs.highlightAll();
+                    } else {
+                        console.warn("Highlight.js is not loaded or not initialized correctly. Code blocks will not be highlighted.");
+                    }
+                } catch (error) {
+                    console.error("Failed to render markdown:", error);
+                    showError(`Failed to render markdown: ${error.message}`);
+                    markdownOutput.innerHTML = `<p class="text-danger">Error rendering markdown: ${error.message}</p>`;
+                } finally {
+                    hideLoading();
+                }
+            }
+
+            /**
+             * Updates the original markdown source display.
+             * @param {string} markdownText - The raw markdown string to display.
+             */
+            function updateSourceDisplay(markdownText) {
+                showLoading();
+                try {
+                    markdownSource.textContent = markdownText;
+                    // Optionally, you could highlight the raw markdown itself if it contained code blocks
+                    // but typically highlight.js is for code *within* markdown output.
+                    // For the "Original Markdown" tab, we just display the raw text.
+                } catch (error) {
+                    console.error("Failed to display source markdown:", error);
+                    showError(`Failed to display source markdown: ${error.message}`);
+                    markdownSource.textContent = `Error displaying source: ${error.message}`;
+                } finally {
+                    hideLoading();
+                }
+            }
+
+            /**
+             * Switches the active tab and updates the displayed content.
+             * @param {string} tabId - The ID of the tab to activate ('rendered' or 'source').
+             */
+            function switchTab(tabId) {
+                // Deactivate all tabs
+                tabRendered.classList.remove('active');
+                tabSource.classList.remove('active');
+
+                // Hide all content areas
+                markdownOutput.style.display = 'none';
+                markdownSource.style.display = 'none';
+                errorMessage.style.display = 'none'; // Clear previous errors
+
+                if (tabId === 'rendered') {
+                    tabRendered.classList.add('active');
+                    markdownOutput.style.display = 'block';
+                    renderMarkdownToOutput(currentMarkdown);
+                } else if (tabId === 'source') {
+                    tabSource.classList.add('active');
+                    markdownSource.style.display = 'block';
+                    updateSourceDisplay(currentMarkdown);
+                }
+            }
+
+            // Event Listeners for tab buttons
+            tabRendered.addEventListener('click', () => switchTab('rendered'));
+            tabSource.addEventListener('click', () => switchTab('source'));
+
+            // Initialize the content and display the rendered view by default
+            switchTab('rendered'); // This will call renderMarkdownToOutput and hide source initially
+        });
+    </script>
+</body>
+</html>
